@@ -354,7 +354,7 @@ function initBananaGame() {
   var LAMBDA = 1.25;            // inverted-pendulum growth rate (1/s)
   var BETA = 3.4;               // time acceleration exponent
   var S0 = 0.0466;              // initial time rate
-  var CAP_SECONDS = 10 * 365 * 86400;
+  var CAP_SECONDS = 1000 * 365 * 86400;   // 千年で打ち止め
   var AIM_LIMIT = 10;           // seconds to adjust before auto-release
   var FALL_ANGLE = 14;          // degrees where standing becomes falling
   var REST_ANGLE = 87;          // lying on its flank, nearly flat on the table
@@ -3062,7 +3062,7 @@ function initBananaGame() {
   var lastGaugeT = 0;
 
   function fmtDuration(sec) {
-    if (sec >= CAP_SECONDS - 1) return { value: '10', unit: '年', text: '10年' };
+    if (sec >= CAP_SECONDS - 1) return { value: '1000', unit: '年', text: '1000年' };
     if (sec < 60) {
       var s = sec.toFixed(1);
       return { value: s, unit: '秒', text: s + '秒' };
@@ -3085,6 +3085,7 @@ function initBananaGame() {
       return { value: mo + 'か月と' + dd, unit: '日', text: mo + 'か月と' + dd + '日' };
     }
     var y = Math.floor(days / 365), rd = Math.floor(days % 365);
+    if (y >= 10) return { value: String(y), unit: '年', text: y + '年' };
     return { value: y + '年と' + rd, unit: '日', text: y + '年と' + rd + '日' };
   }
   function fmtRate(rate) {
@@ -3166,6 +3167,7 @@ function initBananaGame() {
     document.getElementById('soundBtn').classList.remove('gone');
     els.helpBtn.classList.remove('gone');
     updateAimTimerHud();
+    updateAging(0, true);   // fresh room for a fresh banana
   }
 
   function release(velX, velZ) {
@@ -3222,7 +3224,11 @@ function initBananaGame() {
   }
 
   function resultTier(sec) {
-    if (G.capped) return 7;
+    if (G.capped) return 11;
+    if (sec >= 300 * 365 * 86400) return 10;
+    if (sec >= 100 * 365 * 86400) return 9;
+    if (sec >= 30 * 365 * 86400) return 8;
+    if (sec >= 10 * 365 * 86400) return 7;
     if (sec >= 365 * 86400) return 6;
     if (sec >= 30 * 86400) return 5;
     if (sec >= 86400) return 4;
@@ -3244,7 +3250,11 @@ function initBananaGame() {
       ['一日バナナ', '次の日も立ってた'],
       ['何か月もそのまま', '誰か片付けて'],
       ['一年バナナ', 'もう誰もツッコまない'],
-      ['十年バナナ', 'もはや家具']
+      ['十年バナナ', 'もはや家具'],
+      ['空き家バナナ', '誰も住んでないのに立ってる'],
+      ['百年バナナ', '家の方が先に倒れた'],
+      ['三百年バナナ', '森になってた'],
+      ['千年バナナ', 'もう化石']
     ];
     var tier = resultTier(sec);
     if (sec >= 10 && sec < 60) titles[0] = ['ちょっと立った', '写真は撮れた'];
@@ -3269,6 +3279,297 @@ function initBananaGame() {
     if (G.capped) { burstConfetti(); sfx.fanfare(); }
     else if (tier >= 4) { burstConfetti(); sfx.chime(tier); }
     else if (tier >= 1) sfx.chime(tier);
+  }
+
+  /* ---------- aging: the building ruins around the banana ----------
+     Driven by elapsed game years on a log scale, so each order of
+     magnitude gets its own visible stage: fade and dust (years),
+     abandoned house with ivy through the broken window (decades),
+     walls fallen and forest inside (a century), stone remnant in
+     the woods (centuries). Everything lerps from snapshots taken
+     here; updateAging(0, true) restores the fresh room exactly. */
+  function ageStage(years, y0, y1) {
+    return smoothstep(Math.log10(y0), Math.log10(y1), Math.log10(Math.max(years, 0.001)));
+  }
+  function collectMats(roots) {
+    var out = [];
+    roots.forEach(function (root) {
+      if (!root) return;
+      root.traverse(function (o) {
+        if (!o.material) return;
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
+          for (var i = 0; i < out.length; i++) if (out[i].mat === m) return;
+          out.push({
+            mat: m,
+            color: m.color ? m.color.clone() : null,
+            opacity: m.opacity, transparent: m.transparent
+          });
+        });
+      });
+    });
+    return out;
+  }
+  function applyFade(entries, k) {
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i];
+      var wantT = k > 0.001 || e.transparent;
+      if (e.mat.transparent !== wantT) { e.mat.transparent = wantT; e.mat.needsUpdate = true; }
+      e.mat.opacity = e.opacity * (1 - k);
+    }
+  }
+  // materials that only lose colour: snapshot base + aged tint
+  var ageTintMats = [];
+  function tintMat(mat, agedRGB) {
+    if (!mat || !mat.color) return;
+    var base = mat.color.clone();
+    var aged;
+    if (agedRGB) aged = new THREE.Color(agedRGB[0], agedRGB[1], agedRGB[2]);
+    else {
+      var g = (base.r + base.g + base.b) / 3;
+      aged = new THREE.Color(
+        lerp(base.r, g * 0.66, 0.78),
+        lerp(base.g, g * 0.64, 0.78),
+        lerp(base.b, g * 0.58, 0.78));
+    }
+    ageTintMats.push({ mat: mat, base: base, aged: aged });
+  }
+  tintMat(wallMat, [0.64, 0.61, 0.54]);
+  tintMat(wallMatSide, [0.62, 0.59, 0.52]);
+  tintMat(wainscotMat, [0.52, 0.56, 0.48]);
+  tintMat(trimMat, [0.60, 0.57, 0.50]);
+  tintMat(floor.material, [0.42, 0.52, 0.40]);          // mossy boards
+  tintMat(tableMat, [0.58, 0.56, 0.53]);                // weathered grey, later stone
+  tintMat(apronMat, [0.52, 0.50, 0.47]);
+  tintMat(curtainMat, [0.55, 0.48, 0.42]);
+  tintMat(shelfWoodMat);
+  tintMat(shadeMat);
+
+  // things that vanish as the house is abandoned / falls
+  var propRoots = [clockGroup, calendarGroup, shelfGroup, picGroup, mugGroup,
+    glassesGroup, topBook, plantGroup, lampGroup, vase, napkin, forkGroup, sillPot];
+  scene.children.forEach(function (o) {
+    // the two lower table books and the biscuits were never named
+    if (o.isGroup && Math.abs(o.position.x + 2.34) < 0.12 && Math.abs(o.position.z - 1.32) < 0.12) propRoots.push(o);
+    if (o.isMesh && o.position.x > 2.1 && o.position.z > 1.2 && o.position.y < 0.12) propRoots.push(o);
+  });
+  var propMats = collectMats(propRoots);
+  propMats.push({ mat: herbMat, color: herbMat.color.clone(), opacity: herbMat.opacity, transparent: herbMat.transparent });
+  var frameMats = collectMats([frameGroup]);
+  frameMats.push({ mat: rodMat, color: rodMat.color.clone(), opacity: rodMat.opacity, transparent: rodMat.transparent });
+  var rugMats = collectMats([rug]);
+  var placematMats = collectMats([placemat, placematEdge]);
+  var houseMats = collectMats([houseGroup]);
+  // fake-AO planes and prop contact discs must not float after the ruin:
+  // fade them with the walls / props (the banana's own shadow stays)
+  var aoFadeMats = [];
+  scene.children.forEach(function (o) {
+    if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+    var mp = o.material.map;
+    if (mp === aoTex || mp === aoTexH) aoFadeMats.push({ mat: o.material, base: o.material.opacity, kind: 'ao' });
+    else if (mp && o.material.transparent && o.position.y > 0 && o.position.y < 0.02 &&
+             (Math.abs(o.position.x) > 0.5 || Math.abs(o.position.z) > 0.5) &&
+             o.geometry && o.geometry.type === 'CircleGeometry') {
+      aoFadeMats.push({ mat: o.material, base: o.material.opacity, kind: 'disc' });
+    }
+  });
+
+  // cracks creeping over the back wall, plus damp stains
+  var crackMat = new THREE.LineBasicMaterial({ color: 0x4a3a28, transparent: true, opacity: 0 });
+  (function buildCracks() {
+    var rnd = seeded(4242);
+    var pts = [];
+    for (var c = 0; c < 9; c++) {
+      var x = -4.2 + rnd() * 8.4, y = 0.4 + rnd() * 3.4;
+      if (Math.abs(x - WIN.x) < WIN.w / 2 + 0.3 && y > WIN.y - WIN.h / 2) x += 3.4;
+      var ang = -Math.PI / 2 + (rnd() - 0.5) * 1.2;
+      for (var seg = 0; seg < 7; seg++) {
+        var nx = x + Math.cos(ang) * (0.16 + rnd() * 0.22);
+        var ny = y + Math.sin(ang) * (0.16 + rnd() * 0.22);
+        pts.push(x, y, WIN.z + 0.02, nx, ny, WIN.z + 0.02);
+        x = nx; y = ny; ang += (rnd() - 0.5) * 0.9;
+      }
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    var lines = new THREE.LineSegments(geo, crackMat);
+    lines.renderOrder = 2;
+    scene.add(lines);
+  })();
+  var stainMat = new THREE.MeshBasicMaterial({
+    map: canvasTexture(contactCanvas, false), transparent: true, opacity: 0,
+    depthWrite: false, color: 0x5a4a30
+  });
+  [[2.6, 3.1, 1.5], [-3.9, 2.2, 1.1], [0.9, 0.2, 1.8], [3.8, 0.9, 1.2]].forEach(function (st) {
+    var m = new THREE.Mesh(new THREE.CircleGeometry(st[2], 24), stainMat);
+    m.position.set(st[0], st[1], WIN.z + 0.015);
+    m.scale.y = 1.5;
+    m.renderOrder = 1;
+    scene.add(m);
+  });
+
+  // ivy: small leaf clusters (same blob geometry as the trees, never
+  // smooth green balls) creeping in through the window and over the
+  // floor, each with its own growth threshold
+  var ivyBlobs = [];
+  (function buildIvy() {
+    var rnd = seeded(777);
+    var mats = [0x4d7a3d, 0x5d8a45, 0x3f6b34].map(function (c) {
+      return new THREE.MeshStandardMaterial({
+        color: c, roughness: 1, map: leafClusterTex, bumpMap: leafClusterTex, bumpScale: 0.16
+      });
+    });
+    function add(x, y, z, r, thr) {
+      var m = foliageBlob(mats[Math.floor(rnd() * 3)], x, y, z, r, Math.floor(rnd() * 90) + 3, scene);
+      m.castShadow = false; m.receiveShadow = true;
+      m.visible = false;
+      ivyBlobs.push({ mesh: m, base: m.userData.baseScale, thr: thr });
+    }
+    var i, t;
+    // down both sides of the window opening, then across the lintel
+    for (i = 0; i < 26; i++) {
+      t = i / 25;
+      add(WIN.x - WIN.w / 2 - 0.06 + (rnd() - 0.5) * 0.22, WIN.y + WIN.h / 2 - t * (WIN.h + 0.7),
+        WIN.z + 0.14 + rnd() * 0.1, 0.07 + rnd() * 0.07, t * 0.45);
+      add(WIN.x + WIN.w / 2 + 0.06 + (rnd() - 0.5) * 0.22, WIN.y + WIN.h / 2 - t * (WIN.h + 0.7),
+        WIN.z + 0.14 + rnd() * 0.1, 0.07 + rnd() * 0.07, 0.08 + t * 0.45);
+    }
+    for (i = 0; i < 14; i++) {
+      t = i / 13;
+      add(WIN.x - WIN.w / 2 + t * WIN.w, WIN.y + WIN.h / 2 + 0.08 + (rnd() - 0.5) * 0.18,
+        WIN.z + 0.15, 0.07 + rnd() * 0.06, 0.25 + Math.abs(t - 0.5) * 0.5);
+    }
+    // along the back wall base and into the room corners
+    for (i = 0; i < 22; i++) {
+      t = i / 21;
+      add(-4.4 + t * 8.8 + (rnd() - 0.5) * 0.3, -2.24 + rnd() * 0.22,
+        WIN.z + 0.35 + rnd() * 0.55, 0.09 + rnd() * 0.1, 0.35 + t * 0.4);
+    }
+    // up the table legs and moss in the far table corners (kept outside
+    // the banana's fall disc, like every other tabletop thing)
+    [[-2.32, -1.28], [2.32, -1.28], [-2.32, 1.52], [2.32, 1.52]].forEach(function (p, li) {
+      for (var j = 0; j < 6; j++) {
+        add(p[0] + (rnd() - 0.5) * 0.24, -2.2 + j * 0.36, p[1] + (rnd() - 0.5) * 0.24,
+          0.07 + rnd() * 0.06, 0.45 + li * 0.06 + j * 0.05);
+      }
+      add(p[0] * 0.96, 0.03, p[1] * 0.94, 0.13 + rnd() * 0.05, 0.72 + li * 0.05);
+    });
+  })();
+
+  // rubble: flattened grey chunks that accumulate as the walls come down
+  var rubble = [];
+  (function buildRubble() {
+    var rnd = seeded(31337);
+    var mats = [std(0x8a8178, 1), std(0x776c5e, 1), std(0x9a8f80, 1)];
+    for (var i = 0; i < 30; i++) {
+      var r = 0.09 + rnd() * 0.2;
+      var m = new THREE.Mesh(blobGeo(i + 7), mats[i % 3]);
+      var nearBack = rnd() < 0.65;
+      m.position.set(
+        -4.3 + rnd() * 8.6,
+        -2.32 + r * 0.32,
+        nearBack ? WIN.z + 0.3 + rnd() * 0.9 : -1.6 + rnd() * 3.4);
+      if (Math.abs(m.position.x) < 2.9 && m.position.z > -1.7 && m.position.z < 1.9) m.position.x += m.position.x < 0 ? -3.1 : 3.1;
+      m.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+      m.castShadow = false; m.receiveShadow = true;
+      m.visible = false;
+      scene.add(m);
+      rubble.push({ mesh: m, r: r, thr: rnd() * 0.8 });
+    }
+  })();
+
+  var treeBaseScales = outsideTrees.map(function (t) { return t.scale.x; });
+  var lastAgeKey = -1;
+  var ageLampK = 0, ageGlassK = 0;
+  function updateAging(years, force) {
+    // cheap per-frame multipliers (updateEnvironment resets these)
+    lampLight.intensity *= (1 - ageLampK);
+    shadeMat.emissiveIntensity *= (1 - ageLampK);
+    bulbMat.emissiveIntensity *= (1 - ageLampK);
+    lampGlowMat.opacity *= (1 - ageLampK);
+    glassStreakMat.opacity *= (1 - ageGlassK);
+    shaftMat.opacity *= (1 - ageGlassK * 0.75);
+    var key = Math.round(Math.log10(Math.max(years, 0.001)) * 240);
+    if (!force && key === lastAgeKey) return;
+    lastAgeKey = key;
+
+    var fade = ageStage(years, 0.7, 12);          // colours give up
+    var abandon = ageStage(years, 6, 30);         // nobody lives here
+    var propsGone = ageStage(years, 18, 55);
+    var collapse = ageStage(years, 40, 170);      // walls come down
+    var forest = ageStage(years, 30, 420);        // woods take over
+    ageLampK = ageStage(years, 4, 18);
+    ageGlassK = ageStage(years, 8, 32);
+
+    for (var i = 0; i < ageTintMats.length; i++) {
+      var e = ageTintMats[i];
+      e.mat.color.copy(e.base).lerp(e.aged, Math.max(fade, collapse * 0.9));
+    }
+    applyFade(propMats, propsGone);
+    propRoots.forEach(function (r) { r.visible = propsGone < 0.985; });
+    steamSprites.forEach(function (sp) { sp.visible = propsGone < 0.5; });
+    applyFade(frameMats, ageStage(years, 25, 75));
+    frameGroup.visible = years < 90;
+    applyFade(rugMats, ageStage(years, 14, 45));
+    rug.visible = years < 60;
+    applyFade(placematMats, ageStage(years, 30, 95));
+    placemat.visible = placematEdge.visible = years < 120;
+    applyFade(houseMats, ageStage(years, 25, 85));
+    houseGroup.visible = years < 110;
+    glass.visible = years < 40;
+    glass.material.opacity = 0.10 * (1 - ageGlassK);
+    crackMat.opacity = 0.55 * ageStage(years, 8, 45) * (1 - collapse * 0.7);
+    stainMat.opacity = 0.34 * ageStage(years, 5, 35) * (1 - collapse * 0.6);
+    for (i = 0; i < aoFadeMats.length; i++) {
+      aoFadeMats[i].mat.opacity = aoFadeMats[i].base *
+        (aoFadeMats[i].kind === 'ao' ? (1 - collapse * 0.88) : (1 - propsGone));
+    }
+    // open sky once the walls are stubs: widen the sky backdrop so its
+    // edges never show inside the frame
+    sky.scale.set(1 + collapse * 1.1, 1 + collapse * 0.8, 1);
+    sky.position.x = lerp(WIN.x, 0, collapse);
+
+    // curtains shorten and thin out, then are gone
+    var curtK = ageStage(years, 12, 38);
+    curtains.forEach(function (c) {
+      c.mesh.scale.y = 1 - curtK * 0.5;
+      c.mesh.visible = years < 70;
+    });
+    curtainMat.transparent = curtK > 0.001;
+    curtainMat.opacity = 1 - ageStage(years, 22, 58);
+
+    // walls sink to broken stubs, keeping their feet on the floor line
+    var sy = 1 - collapse * 0.68;
+    backWall.scale.y = sy;
+    backWall.position.y = -2.7 + 4.6 * sy;
+    leftWall.scale.y = sy;
+    leftWall.position.y = -2.7 + 4.6 * sy;
+    rightWall.scale.y = sy;
+    rightWall.position.y = -2.7 + 4.6 * sy;
+
+    // ivy and rubble grow in
+    var ivyK = ageStage(years, 11, 130);
+    for (i = 0; i < ivyBlobs.length; i++) {
+      var b = ivyBlobs[i];
+      var local = clamp((ivyK - b.thr) / 0.16, 0, 1);
+      b.mesh.visible = local > 0.01;
+      if (b.mesh.visible) {
+        var e2 = local * local * (3 - 2 * local);
+        b.mesh.scale.set(b.base.x * e2, b.base.y * e2, b.base.z * e2);
+      }
+    }
+    var rubbleK = ageStage(years, 45, 260);
+    for (i = 0; i < rubble.length; i++) {
+      var rb = rubble[i];
+      var rl = clamp((rubbleK - rb.thr) / 0.18, 0, 1);
+      rb.mesh.visible = rl > 0.01;
+      if (rb.mesh.visible) rb.mesh.scale.set(rb.r * rl, rb.r * 0.55 * rl, rb.r * 0.85 * rl);
+    }
+    // outside trees grow into a forest around the ruin
+    for (i = 0; i < outsideTrees.length; i++) {
+      outsideTrees[i].scale.setScalar(treeBaseScales[i] * (1 + forest * 0.7));
+    }
+    dustMat.opacity = Math.min(0.55, dustMat.opacity + abandon * 0.18);
+    renderer.toneMappingExposure = 1.06 - fade * 0.05 + collapse * 0.07;
   }
 
   /* ---------- environment: sun, seasons, ripening ---------- */
@@ -3321,6 +3622,7 @@ function initBananaGame() {
   var _peelFresh = new THREE.Color(1.14, 1.09, 0.93);
   var _peelBrown = new THREE.Color(0xb07a42);
   var _peelDark = new THREE.Color(0x543c28);
+  var _peelStone = new THREE.Color(0x8d8378);
   var _cloudDay = new THREE.Color(0xffffff);
   var _cloudNight = new THREE.Color(0x3d4a63);
   var _cloudDusk = new THREE.Color(0xffc4a0);
@@ -3446,6 +3748,13 @@ function initBananaGame() {
     var days = G.gameSec / 86400;
     if (days < 16) peelMat.color.copy(_peelFresh).lerp(_peelBrown, clamp(days / 16, 0, 1));
     else peelMat.color.copy(_peelBrown).lerp(_peelDark, clamp((days - 16) / 50, 0, 1));
+    // centuries on, the fruit itself turns to stone: grey-brown, matte,
+    // no clearcoat — the silhouette is what remains
+    var stoneK = smoothstep(Math.log10(40), Math.log10(700), Math.log10(Math.max(days / 365, 0.001)));
+    if (stoneK > 0) peelMat.color.lerp(_peelStone, stoneK);
+    peelMat.roughness = lerp(0.52, 0.95, stoneK);
+    peelMat.clearcoat = lerp(0.25, 0, stoneK);
+    updateAging(days / 365);
     return rate;
   }
 
