@@ -3745,7 +3745,7 @@ function initBananaGame() {
     // ripening from accelerated days stood: tint the peel toward ripe
     // brown-yellow (the spots are baked into the model texture); gameSec
     // resets each attempt, so the fresh colour returns with it
-    var days = G.gameSec / 86400;
+    var days = (window.__previewYears != null ? window.__previewYears * 365 : G.gameSec / 86400);
     if (days < 16) peelMat.color.copy(_peelFresh).lerp(_peelBrown, clamp(days / 16, 0, 1));
     else peelMat.color.copy(_peelBrown).lerp(_peelDark, clamp((days - 16) / 50, 0, 1));
     // centuries on, the fruit itself turns to stone: grey-brown, matte,
@@ -4293,6 +4293,28 @@ function initBananaGame() {
   }
 
   newAttempt();
+
+  /* ---------- aging preview (?age=100 etc, for checking only) ---------- */
+  (function () {
+    var m = /[?&]age=([0-9.]+)/.exec(location.search);
+    if (!m) return;
+    window.__previewYears = parseFloat(m[1]) || 0;
+    var bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;left:8px;top:8px;z-index:60;display:flex;gap:6px;flex-wrap:wrap;max-width:92vw';
+    [0, 10, 30, 100, 300, 1000].forEach(function (y) {
+      var b = document.createElement('button');
+      b.textContent = y + '年';
+      b.style.cssText = 'font:inherit;font-weight:800;padding:8px 12px;border-radius:999px;border:1px solid rgba(255,216,140,.6);background:rgba(43,32,18,.88);color:#ffe9a8;cursor:pointer';
+      b.addEventListener('click', function () {
+        window.__previewYears = y;
+        updateAging(y, true);
+      });
+      bar.appendChild(b);
+    });
+    document.body.appendChild(bar);
+    closeGuide();
+    updateAging(window.__previewYears, true);
+  })();
   requestAnimationFrame(frame);
 }
 if (document.readyState === 'loading') {
