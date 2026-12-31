@@ -111,10 +111,10 @@
   }
   #bottomBar > * { pointer-events: auto; }
 
-  #gaugeWrap { padding: 7px 9px 4px; text-align: center; border-radius: 20px; }
+  #gaugeWrap { padding: 7px 9px 4px; text-align: center; border-radius: 20px; width: 112px; box-sizing: border-box; flex: 0 0 auto; }
   #gauge { width: 72px; height: 72px; display: block; }
   #gaugeWrap .label { font-size: 10.5px; color: #e6d9ba; margin-top: 1px; letter-spacing: .14em; }
-  #tiltWord { font-size: 12px; font-weight: 800; color: #ffd95e; min-height: 15px; line-height: 1.25; }
+  #tiltWord { font-size: 12px; font-weight: 800; color: #ffd95e; min-height: 15px; line-height: 1.25; white-space: nowrap; }
 
   #nudgeWrap { padding: 6px 9px 8px; text-align: center; border-radius: 20px; }
   #nudgeLabel { font-size: 12px; font-weight: 800; color: #ffd95e; letter-spacing: .12em; line-height: 1.25; }
@@ -242,6 +242,7 @@
     #guide { padding: 17px 18px 15px; }
     #guide li { font-size: 13px; }
     #gauge { width: 66px; height: 66px; }
+    #gaugeWrap { width: 98px; }
     #nudgePad { grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 32px); }
     #nudgeWrap { padding: 5px 8px 7px; }
     .nudgeBtn { min-height: 32px; }
@@ -3752,8 +3753,13 @@ function initBananaGame() {
     g.fillStyle = dotGrad; g.fill();
     g.strokeStyle = 'rgba(58,42,5,0.7)'; g.lineWidth = 2; g.stroke();
 
-    var word = mag < 0.05 ? 'ほぼまっすぐ！' : mag < 0.3 ? 'あと少し' : mag < 1 ? 'いい感じ' : '傾いてる';
-    if (els.tiltWord.textContent !== word) els.tiltWord.textContent = word;
+    var cur = els.tiltWord.textContent;
+    var word;
+    if (cur === 'ほぼまっすぐ！') word = mag < 0.08 ? cur : mag < 0.3 ? 'あと少し' : mag < 1 ? 'いい感じ' : '傾いてる';
+    else if (cur === 'あと少し') word = mag < 0.04 ? 'ほぼまっすぐ！' : mag < 0.38 ? cur : mag < 1 ? 'いい感じ' : '傾いてる';
+    else if (cur === 'いい感じ') word = mag < 0.05 ? 'ほぼまっすぐ！' : mag < 0.3 ? 'あと少し' : mag < 1.15 ? cur : '傾いてる';
+    else word = mag < 0.05 ? 'ほぼまっすぐ！' : mag < 0.3 ? 'あと少し' : mag < 1 ? 'いい感じ' : cur;
+    if (cur !== word) els.tiltWord.textContent = word;
   }
 
   /* ---------- physics + frame loop (physics unchanged) ---------- */
