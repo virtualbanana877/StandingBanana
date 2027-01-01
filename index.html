@@ -3104,13 +3104,13 @@ function initBananaGame() {
 
   function swayAmp() {
     // hand tremor grows the longer you fuss over it
-    return 0.006 + 0.02 * smoothstep(6, 16, G.aimTime);
+    return 0.003 + 0.008 * smoothstep(6, 16, G.aimTime);
   }
   function swayVec(now) {
     var amp = swayAmp();
     return {
-      x: amp * Math.sin(now * 1.9 + G.swayPhase[0]),
-      z: amp * Math.sin(now * 2.6 + G.swayPhase[1])
+      x: amp * Math.sin(now * 0.9 + G.swayPhase[0]),
+      z: amp * Math.sin(now * 1.25 + G.swayPhase[1])
     };
   }
   function residualNow(now) {
