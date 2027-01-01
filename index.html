@@ -111,8 +111,8 @@
   }
   #bottomBar > * { pointer-events: auto; }
 
-  #gaugeWrap { padding: 7px 9px 4px; text-align: center; border-radius: 20px; width: 112px; box-sizing: border-box; flex: 0 0 auto; }
-  #gauge { width: 72px; height: 72px; display: block; }
+  #gaugeWrap { padding: 7px 9px 4px; text-align: center; border-radius: 20px; width: 134px; box-sizing: border-box; flex: 0 0 auto; }
+  #gauge { width: 104px; height: 104px; display: block; margin: 0 auto; }
   #gaugeWrap .label { font-size: 10.5px; color: #e6d9ba; margin-top: 1px; letter-spacing: .14em; }
   #tiltWord { font-size: 12px; font-weight: 800; color: #ffd95e; min-height: 15px; line-height: 1.25; white-space: nowrap; }
 
@@ -241,8 +241,8 @@
     #helpBtn { top: auto; bottom: calc(220px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); right: 10px; }
     #guide { padding: 17px 18px 15px; }
     #guide li { font-size: 13px; }
-    #gauge { width: 66px; height: 66px; }
-    #gaugeWrap { width: 98px; }
+    #gauge { width: 90px; height: 90px; }
+    #gaugeWrap { width: 118px; }
     #nudgePad { grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 32px); }
     #nudgeWrap { padding: 5px 8px 7px; }
     .nudgeBtn { min-height: 32px; }
@@ -251,7 +251,7 @@
   }
   @media (min-width: 760px) {
     #bottomBar { padding-bottom: calc(20px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); gap: 16px; }
-    #gauge { width: 84px; height: 84px; }
+    #gauge { width: 112px; height: 112px; }
   }
 </style>
 </head>
@@ -3796,6 +3796,10 @@ function initBananaGame() {
     if (dir === 'left') { vx = -right.x; vz = -right.z; }
     if (dir === 'away') { vx = fwd.x; vz = fwd.z; }
     if (dir === 'toward') { vx = -fwd.x; vz = -fwd.z; }
+    // near the centre one tap must not jump over it: shrink the step
+    // with the remaining distance (0.05 far away, down to 0.002)
+    var mag = Math.hypot(G.lean.x - G.ideal.x, G.lean.z - G.ideal.z);
+    step = Math.min(step, clamp(mag * 0.35, 0.002, 0.05));
     G.lean.x = clamp(G.lean.x + vx * step, -26, 26);
     G.lean.z = clamp(G.lean.z + vz * step, -26, 26);
     sfx.nudge();
@@ -4009,7 +4013,7 @@ function initBananaGame() {
   window.addEventListener('resize', layoutCamera);
 
   /* ---------- balance gauge ---------- */
-  function gaugeScale(r) { return r / (r + 0.35); }
+  function gaugeScale(r) { return r / (r + 0.2); }
   function drawGauge(now) {
     var g = gaugeCtx, S = 192, C = S / 2, R = 86;
     g.clearRect(0, 0, S, S);
